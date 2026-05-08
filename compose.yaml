@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    volumes:
+      - ./var/postgres:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web: &web
+    image: adamroberts91/python-3-ffmpeg:1.0.0
+    working_dir: /app
+    user: 1000:1000
+    environment:
+      - HOME=/tmp
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - .:/app:delegated
+      - ./var/venv:/app/.venv
+      - ./var/media:/app/media
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # worker:
+  #   <<: *web
+  #   command: celery -A config worker -l info
+  #   ports: []

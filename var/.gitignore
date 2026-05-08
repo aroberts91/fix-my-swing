@@ -1,0 +1,7 @@
+# Ignore everything in these runtime directories
+postgres/
+venv/
+media/
+
+# But keep this file itself
+!.gitignore

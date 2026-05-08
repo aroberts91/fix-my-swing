@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.sh        text eol=lf
+*.py        text eol=lf
+caddie      text eol=lf
+Makefile    text eol=lf
+Dockerfile  text eol=lf
+*.png       binary
+*.jpg       binary
+*.mp4       binary
+*.mov       binary
+*.pdf       binary
+*.sqlite3   binary

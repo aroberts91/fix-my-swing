@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+
+set -e
+
+print_usage() {
+  cat <<EOF
+Usage: ./caddie <command> [args]
+
+Setup:
+  init                First-time setup: pulls image, creates lockfile, syncs deps
+  pull                Pull the latest base image
+
+Container lifecycle:
+  start               Start all containers (web at http://localhost:8000)
+  stop                Stop containers
+  restart             Stop + start (picks up .env changes)
+  destroy             Stop and remove containers (keeps var/ on disk)
+  reset               Destroy containers AND wipe var/ (DESTRUCTIVE)
+  logs [service]      Tail logs (default: web)
+  ps                  Show container status
+
+Shell access:
+  shell               Bash shell inside the web container
+  dbshell             psql shell inside the database
+
+Django:
+  manage <args>       Run any manage.py command
+  migrate             Run database migrations
+  makemigrations      Create new migrations
+  superuser           Create a Django superuser
+  django-shell        Django interactive shell
+  test [args]         Run tests via pytest
+
+Dependencies (uv):
+  add <pkg>           Add a runtime dependency
+  add-dev <pkg>       Add a dev dependency
+  remove <pkg>        Remove a dependency
+  sync                Sync dependencies from lockfile
+  lock                Update the lockfile
+  uv <args>           Run any uv command
+
+Other:
+  exec <cmd>          Run an arbitrary command in the web container
+  help                Show this message
+EOF
+}
+
+in_web() {
+  docker compose exec web "$@"
+}
+
+run_web() {
+  docker compose run --rm --no-deps web "$@"
+}
+
+case "${1:-help}" in
+  init)
+    echo "📁 Creating runtime directories..."
+    mkdir -p var/postgres var/venv var/media
+    echo "📦 Pulling base image..."
+    docker compose pull
+    echo "🔒 Generating uv.lock..."
+    run_web uv lock
+    echo "📥 Installing dependencies into venv..."
+    run_web uv sync
+    echo "✅ Ready. Next: ./caddie start"
+    ;;
+  pull)
+    docker compose pull
+    ;;
+  start)
+    docker compose up -d
+    echo "🏌️  FixMySwing running at http://localhost:8000"
+    ;;
+  stop)
+    docker compose stop
+    ;;
+  restart)
+    docker compose down
+    docker compose up -d
+    echo "🏌️  FixMySwing running at http://localhost:8000"
+    ;;
+  destroy)
+    docker compose down --remove-orphans
+    ;;
+  reset)
+    read -p "This will delete the database, media files, and venv. Sure? (y/N) " confirm
+    if [ "$confirm" = "y" ] || [ "$confirm" = "Y" ]; then
+      docker compose down --remove-orphans
+      rm -rf var/postgres var/venv var/media
+      mkdir -p var/postgres var/venv var/media
+      echo "Done."
+    else
+      echo "Cancelled."
+    fi
+    ;;
+  logs)
+    shift
+    docker compose logs -f "${1:-web}"
+    ;;
+  ps)
+    docker compose ps
+    ;;
+  shell|ssh)
+    in_web /bin/bash
+    ;;
+  dbshell)
+    docker compose exec db psql -U "${POSTGRES_USER:-fixmyswing}" "${POSTGRES_DB:-fixmyswing}"
+    ;;
+  manage)
+    shift
+    in_web python manage.py "$@"
+    ;;
+  migrate)
+    in_web python manage.py migrate
+    ;;
+  makemigrations)
+    shift
+    in_web python manage.py makemigrations "$@"
+    ;;
+  superuser)
+    in_web python manage.py createsuperuser
+    ;;
+  django-shell)
+    in_web python manage.py shell
+    ;;
+  test)
+    shift
+    in_web pytest "$@"
+    ;;
+  add)
+    shift
+    run_web uv add "$@"
+    ;;
+  add-dev)
+    shift
+    run_web uv add --dev "$@"
+    ;;
+  remove)
+    shift
+    run_web uv remove "$@"
+    ;;
+  sync)
+    run_web uv sync
+    ;;
+  lock)
+    run_web uv lock
+    ;;
+  uv)
+    shift
+    run_web uv "$@"
+    ;;
+  exec)
+    shift
+    in_web "$@"
+    ;;
+  help|--help|-h)
+    print_usage
+    ;;
+  *)
+    echo "Unknown command: $1"
+    print_usage
+    exit 1
+    ;;
+esac
