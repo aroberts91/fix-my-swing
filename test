@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+
+set -e
+
+if docker compose ps --services --filter "status=running" 2>/dev/null | grep -q '^web$'; then
+  docker compose exec web pytest "$@"
+else
+  docker compose run --rm web pytest "$@"
+fi

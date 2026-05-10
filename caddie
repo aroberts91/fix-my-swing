@@ -6,6 +6,11 @@ print_usage() {
   cat <<EOF
 Usage: ./caddie <command> [args]
 
+For Django/Python/uv commands, use the dedicated wrappers:
+  ./manage <args>     Wraps python manage.py
+  ./uv <args>         Wraps uv (dependency management)
+  ./test [args]       Wraps pytest
+
 Setup:
   init                First-time setup: pulls image, creates lockfile, syncs deps
   pull                Pull the latest base image
@@ -22,24 +27,9 @@ Container lifecycle:
 Shell access:
   shell               Bash shell inside the web container
   dbshell             psql shell inside the database
+  dbquery <sql>       Run a one-off SQL query
 
-Django:
-  manage <args>       Run any manage.py command
-  migrate             Run database migrations
-  makemigrations      Create new migrations
-  superuser           Create a Django superuser
-  django-shell        Django interactive shell
-  test [args]         Run tests via pytest
-
-Dependencies (uv):
-  add <pkg>           Add a runtime dependency
-  add-dev <pkg>       Add a dev dependency
-  remove <pkg>        Remove a dependency
-  sync                Sync dependencies from lockfile
-  lock                Update the lockfile
-  uv <args>           Run any uv command
-
-Other:
+Misc:
   exec <cmd>          Run an arbitrary command in the web container
   help                Show this message
 EOF
@@ -107,48 +97,9 @@ case "${1:-help}" in
   dbshell)
     docker compose exec db psql -U "${POSTGRES_USER:-fixmyswing}" "${POSTGRES_DB:-fixmyswing}"
     ;;
-  manage)
+  dbquery)
     shift
-    in_web python manage.py "$@"
-    ;;
-  migrate)
-    in_web python manage.py migrate
-    ;;
-  makemigrations)
-    shift
-    in_web python manage.py makemigrations "$@"
-    ;;
-  superuser)
-    in_web python manage.py createsuperuser
-    ;;
-  django-shell)
-    in_web python manage.py shell
-    ;;
-  test)
-    shift
-    in_web pytest "$@"
-    ;;
-  add)
-    shift
-    run_web uv add "$@"
-    ;;
-  add-dev)
-    shift
-    run_web uv add --dev "$@"
-    ;;
-  remove)
-    shift
-    run_web uv remove "$@"
-    ;;
-  sync)
-    run_web uv sync
-    ;;
-  lock)
-    run_web uv lock
-    ;;
-  uv)
-    shift
-    run_web uv "$@"
+    docker compose exec db psql -U "${POSTGRES_USER:-fixmyswing}" "${POSTGRES_DB:-fixmyswing}" -c "$*"
     ;;
   exec)
     shift
